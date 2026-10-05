@@ -24,7 +24,6 @@ import { getCachedCourses } from "./coursesCache.js";
 import type { FastifyError, FastifyReply } from "fastify";
 
 const ALLOWED_ORIGINS = [
-  "https://smeusling.github.io",
   "https://horaires-sciences-infirmieres.github.io",
   "http://localhost:5173",
 ];
