@@ -22,6 +22,8 @@ import { SEMESTRES } from "./semestre.js";
 import type { Semestre } from "./semestre.js";
 import { getCachedCourses } from "./coursesCache.js";
 import { getCachedExams } from "./examsCache.js";
+import type { Examen } from "./examParser.js";
+import type { Volee } from "./voleeCatalog.js";
 import type { FastifyError, FastifyReply } from "fastify";
 
 const ALLOWED_ORIGINS = [
@@ -404,7 +406,7 @@ const examsQuerystringSchema = {
       type: "string",
       enum: MODALITES,
       description:
-        "Identifiant de modalité à filtrer (facultatif), parmi ceux renvoyés par /api/volees pour cette volée.",
+        "Identifiant de modalité à filtrer (facultatif), parmi ceux renvoyés par /api/volees pour cette volée. Pour 'tempsPartiel6' et 'tempsPartiel8', les examens marqués 'Temps partiel' sans précision de durée sont aussi inclus.",
     },
     option: {
       type: "string",
@@ -419,6 +421,24 @@ const examsQuerystringSchema = {
     },
   },
 };
+
+// Décision du 17 novembre 2026 : pour les examens seulement, une cellule "Partiel"/"Temps partiel"
+// sans précision de durée concerne aussi les étudiants à temps partiel 6 et 8 semestres
+// (mieux vaut un examen en trop qu'un examen manqué). Les cours ne sont pas concernés par cette règle.
+function examMatchesWithPartTimeFallback(
+  exam: Examen,
+  volee: Volee,
+  modalite: ModaliteId | undefined,
+  option: OptionId | undefined
+): boolean {
+  if (courseMatches(exam, volee, modalite, option)) {
+    return true;
+  }
+  if (modalite === "tempsPartiel6" || modalite === "tempsPartiel8") {
+    return courseMatches(exam, volee, "tempsPartiel", option);
+  }
+  return false;
+}
 
 fastify.get<{
   Querystring: {
@@ -481,7 +501,7 @@ fastify.get<{
         return { dateFichier, examens: [] };
       }
 
-      const filtered = examens.filter((e) => courseMatches(e, targetVolee, modalite, option));
+      const filtered = examens.filter((e) => examMatchesWithPartTimeFallback(e, targetVolee, modalite, option));
       const sorted = [...filtered].sort((a, b) => {
         const dateA = a.date ?? "";
         const dateB = b.date ?? "";
