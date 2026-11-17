@@ -3,12 +3,22 @@ import type { FileType } from "./fileFinder.js";
 export const HORAIRES_PAGE_URL =
   "https://www.unil.ch/fbm/fr/home/ressources/espaces/espace-interne-iufrs.html";
 
+export const EXAMENS_PAGE_URL =
+  "https://www.unil.ch/fbm/fr/home/ressources/espaces/espace-interne-iufrs/examens.html";
+
+export const PAGE_URL_BY_FILE_TYPE: Record<FileType, string> = {
+  coursAutomne: HORAIRES_PAGE_URL,
+  coursPrintemps: HORAIRES_PAGE_URL,
+  examensAutomne: EXAMENS_PAGE_URL,
+  examensPrintemps: EXAMENS_PAGE_URL,
+};
+
 export const USER_AGENT = "HorairesCoursAPI/1.0 (https://github.com/smeusling/horaire-api)";
 
 const FETCH_TIMEOUT_MS = 10_000;
 
-export async function fetchHorairesPage(): Promise<string> {
-  const response = await fetch(HORAIRES_PAGE_URL, {
+export async function fetchHorairesPage(pageUrl: string): Promise<string> {
+  const response = await fetch(pageUrl, {
     headers: {
       "User-Agent": USER_AGENT,
     },
@@ -17,7 +27,7 @@ export async function fetchHorairesPage(): Promise<string> {
 
   if (response.status !== 200) {
     throw new Error(
-      `Impossible de récupérer la page des horaires (${HORAIRES_PAGE_URL}) : statut HTTP ${response.status}.`
+      `Impossible de récupérer la page des horaires (${pageUrl}) : statut HTTP ${response.status}.`
     );
   }
 
