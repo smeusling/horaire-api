@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc --noEmit)",
+      "Bash(npm run build)",
+      "Bash(npm test)",
+      "Bash(npm test -- *)"
+    ],
+    "ask": [
+      "Bash(npm install)",
+      "Bash(npm install *)",
+      "Bash(npm i)",
+      "Bash(npm i *)",
+      "Bash(npm add *)",
+      "Bash(npm ci)",
+      "Bash(npm ci *)"
+    ],
+    "deny": [
+      "Bash(git)",
+      "Bash(git *)",
+      "Bash(fly)",
+      "Bash(fly *)",
+      "Bash(flyctl)",
+      "Bash(flyctl *)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./.env)",
+      "Edit(./.env.*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/typecheck.mjs\""
+          }
+        ]
+      }
+    ]
+  }
+}
