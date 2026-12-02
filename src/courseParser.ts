@@ -1,5 +1,17 @@
 import { excelSerialToDate, formatDateOnly } from "./dateUtils.js";
 
+export interface Cours {
+  date?: string | undefined;
+  heureDebut?: string | undefined;
+  heureFin?: string | undefined;
+  cours: string;
+  contenuCours: string;
+  volee: string;
+  option: string;
+  enseignant: string;
+  salle: string;
+}
+
 export function buildColumnMap(headerRow: any[]): Record<string, number> {
   const columnMap: Record<string, number> = {};
   headerRow.forEach((cell, index) => {
@@ -56,9 +68,9 @@ function isRowEmpty(row: any[] | undefined): boolean {
   return !row || row.every((cell) => cell === null || cell === undefined || cell === "");
 }
 
-export function parseCoursSheet(rows: any[][]) {
+export function parseCoursSheet(rows: any[][]): Cours[] {
   const columnMap = buildColumnMap(rows[1] ?? []);
-  const cours = [];
+  const cours: Cours[] = [];
   for (let i = 2; i < rows.length; i++) {
     const row = rows[i];
     if (!row || isRowEmpty(row)) continue;
@@ -67,7 +79,7 @@ export function parseCoursSheet(rows: any[][]) {
   return cours;
 }
 
-export function parseCoursRow(row: any[], columnMap: Record<string, number>) {
+export function parseCoursRow(row: any[], columnMap: Record<string, number>): Cours {
   const dateSerial = getValue(row, columnMap, "date");
   const heureDebutValue = getValue(row, columnMap, "heure début");
   const heureFinValue = getValue(row, columnMap, "heure fin");

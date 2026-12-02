@@ -21,6 +21,9 @@ import { FileNotFoundError } from "./fileFinder.js";
 import { SEMESTRES } from "./semestre.js";
 import type { Semestre } from "./semestre.js";
 import { getCachedCourses } from "./coursesCache.js";
+import { getCachedExams } from "./examsCache.js";
+import type { Examen } from "./examParser.js";
+import type { Volee } from "./voleeCatalog.js";
 import type { FastifyError, FastifyReply } from "fastify";
 
 const ALLOWED_ORIGINS = [
@@ -184,21 +187,40 @@ const voleesQuerystringSchema = {
       enum: SEMESTRES,
       description: "Semestre pour lequel récupérer les données ('automne' ou 'printemps'). Obligatoire.",
     },
+    source: {
+      type: "string",
+      enum: ["cours", "examens"],
+      description: "Source des données : 'cours' (par défaut) ou 'examens'.",
+    },
   },
 };
 
-function sendScheduleError(err: unknown, semestre: Semestre, reply: FastifyReply): void {
+function sendFileNotFoundOrServerError(
+  err: unknown,
+  reply: FastifyReply,
+  buildMessage: (year: number) => string
+): void {
   if (err instanceof FileNotFoundError) {
-    reply.code(404).send({
-      error: "Horaire non disponible",
-      message: `Aucun horaire trouvé pour le semestre de ${semestre} ${err.year}. Il n'a peut-être pas encore été publié.`,
-    });
+    reply.code(404).send({ error: "Horaire non disponible", message: buildMessage(err.year) });
     return;
   }
   send500Error(err, reply);
 }
 
-fastify.get<{ Querystring: { semestre: Semestre } }>(
+function sendScheduleError(err: unknown, semestre: Semestre, reply: FastifyReply): void {
+  sendFileNotFoundOrServerError(err, reply, (year) =>
+    `Aucun horaire trouvé pour le semestre de ${semestre} ${year}. Il n'a peut-être pas encore été publié.`
+  );
+}
+
+function sendExamsError(err: unknown, semestre: Semestre, reply: FastifyReply): void {
+  const preposition = semestre === "automne" ? "d'" : "de ";
+  sendFileNotFoundOrServerError(err, reply, (year) =>
+    `Aucun horaire d'examens trouvé pour la session ${preposition}${semestre} ${year}. Il n'a peut-être pas encore été publié.`
+  );
+}
+
+fastify.get<{ Querystring: { semestre: Semestre; source?: "cours" | "examens" } }>(
   "/api/volees",
   {
     schema: {
@@ -244,17 +266,22 @@ fastify.get<{ Querystring: { semestre: Semestre } }>(
     },
   },
   async (request, reply) => {
-    const semestre = request.query.semestre;
+    const { semestre, source } = request.query;
     try {
-      const { cours } = await getCachedCourses(semestre);
-      const catalogue = buildVoleeCatalog(cours);
+      const items =
+        source === "examens" ? (await getCachedExams(semestre)).examens : (await getCachedCourses(semestre)).cours;
+      const catalogue = buildVoleeCatalog(items);
       return catalogue.map((info) => ({
         volee: voleeKey(info.volee),
         modalites: info.modalites.map((id) => ({ id, label: MODALITE_LABELS[id] })),
         options: info.options.map((id) => ({ id, label: OPTION_LABELS[id] })),
       }));
     } catch (err) {
-      sendScheduleError(err, semestre, reply);
+      if (source === "examens") {
+        sendExamsError(err, semestre, reply);
+      } else {
+        sendScheduleError(err, semestre, reply);
+      }
     }
   }
 );
@@ -361,6 +388,132 @@ fastify.get<{
       return { dateFichier, cours: sorted };
     } catch (err) {
       sendScheduleError(err, semestre, reply);
+    }
+  }
+);
+
+const examsQuerystringSchema = {
+  type: "object",
+  required: ["volee", "semestre"],
+  properties: {
+    volee: {
+      type: "string",
+      minLength: 1,
+      description:
+        "Identifiant de la volée à filtrer, au format renvoyé par /api/volees (ex: 'IPS 2025'). Obligatoire.",
+    },
+    modalite: {
+      type: "string",
+      enum: MODALITES,
+      description:
+        "Identifiant de modalité à filtrer (facultatif), parmi ceux renvoyés par /api/volees pour cette volée. Pour 'tempsPartiel6' et 'tempsPartiel8', les examens marqués 'Temps partiel' sans précision de durée sont aussi inclus.",
+    },
+    option: {
+      type: "string",
+      enum: OPTIONS,
+      description:
+        "Identifiant d'option à filtrer (facultatif), parmi ceux renvoyés par /api/volees pour cette volée.",
+    },
+    semestre: {
+      type: "string",
+      enum: SEMESTRES,
+      description: "Semestre pour lequel récupérer les examens ('automne' ou 'printemps'). Obligatoire.",
+    },
+  },
+};
+
+// Décision du 17 novembre 2026 : pour les examens seulement, une cellule "Partiel"/"Temps partiel"
+// sans précision de durée concerne aussi les étudiants à temps partiel 6 et 8 semestres
+// (mieux vaut un examen en trop qu'un examen manqué). Les cours ne sont pas concernés par cette règle.
+function examMatchesWithPartTimeFallback(
+  exam: Examen,
+  volee: Volee,
+  modalite: ModaliteId | undefined,
+  option: OptionId | undefined
+): boolean {
+  if (courseMatches(exam, volee, modalite, option)) {
+    return true;
+  }
+  if (modalite === "tempsPartiel6" || modalite === "tempsPartiel8") {
+    return courseMatches(exam, volee, "tempsPartiel", option);
+  }
+  return false;
+}
+
+fastify.get<{
+  Querystring: {
+    volee: string;
+    modalite?: ModaliteId;
+    option?: OptionId;
+    semestre: Semestre;
+  };
+}>(
+  "/api/exams",
+  {
+    schema: {
+      summary: "Horaire des examens d'une volée.",
+      querystring: examsQuerystringSchema,
+      response: {
+        200: {
+          type: "object",
+          properties: {
+            dateFichier: {
+              type: ["string", "null"],
+              description: "Date du fichier source publié par l'UNIL (YYYY-MM-DD), ou null si inconnue.",
+            },
+            examens: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  date: { type: "string", description: "Date de l'examen (YYYY-MM-DD)" },
+                  heureDebut: { type: "string", description: "Heure de début (HH:MM)" },
+                  heureFin: { type: "string", description: "Heure de fin (HH:MM)" },
+                  heureArrivee: { type: "string", description: "Heure d'arrivée pour contrôle d'identité (HH:MM)" },
+                  cours: { type: "string" },
+                  modaliteExamen: { type: "string", description: "Forme de l'examen (ex: 'Oral individuel')" },
+                  anonymisation: { type: "string" },
+                  volee: { type: "string" },
+                  option: { type: "string" },
+                  enseignant: { type: "string" },
+                  salle: { type: "string" },
+                },
+                required: ["cours", "modaliteExamen", "anonymisation", "volee", "option", "enseignant", "salle"],
+              },
+            },
+          },
+          required: ["dateFichier", "examens"],
+        },
+        400: errorSchema,
+        404: notFoundSchema,
+        500: errorSchema,
+      },
+    },
+  },
+  async (request, reply) => {
+    const { volee, modalite, option, semestre } = request.query;
+
+    try {
+      const { dateFichier, examens } = await getCachedExams(semestre);
+      const targetVolee = parseVoleeKey(volee);
+
+      if (!targetVolee) {
+        return { dateFichier, examens: [] };
+      }
+
+      const filtered = examens.filter((e) => examMatchesWithPartTimeFallback(e, targetVolee, modalite, option));
+      const sorted = [...filtered].sort((a, b) => {
+        const dateA = a.date ?? "";
+        const dateB = b.date ?? "";
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+        const heureA = a.heureDebut ?? "";
+        const heureB = b.heureDebut ?? "";
+        return heureA.localeCompare(heureB);
+      });
+
+      return { dateFichier, examens: sorted };
+    } catch (err) {
+      sendExamsError(err, semestre, reply);
     }
   }
 );

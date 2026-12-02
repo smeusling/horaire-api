@@ -1,4 +1,4 @@
-import { fetchHorairesPage, extractXlsxLinks, findLinksForFileType, HORAIRES_PAGE_URL, USER_AGENT } from "./horairesPage.js";
+import { fetchHorairesPage, extractXlsxLinks, findLinksForFileType, PAGE_URL_BY_FILE_TYPE, USER_AGENT } from "./horairesPage.js";
 
 export type FileType = "coursAutomne" | "coursPrintemps" | "examensAutomne" | "examensPrintemps";
 
@@ -38,12 +38,13 @@ interface FoundFile {
 const HEAD_TIMEOUT_MS = 10_000;
 
 async function resolveFileFromHorairesPage(fileType: FileType): Promise<FoundFile | null> {
-  const html = await fetchHorairesPage();
-  const allLinks = extractXlsxLinks(html, HORAIRES_PAGE_URL);
+  const pageUrl = PAGE_URL_BY_FILE_TYPE[fileType];
+  const html = await fetchHorairesPage(pageUrl);
+  const allLinks = extractXlsxLinks(html, pageUrl);
 
   if (allLinks.length === 0) {
     throw new Error(
-      `Aucun lien .xlsx trouvé sur la page des horaires (${HORAIRES_PAGE_URL}) : la structure de la page a peut-être changé.`
+      `Aucun lien .xlsx trouvé sur la page des horaires (${pageUrl}) : la structure de la page a peut-être changé.`
     );
   }
 
