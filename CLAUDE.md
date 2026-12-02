@@ -1,7 +1,7 @@
 # Rules for Claude Code on this project
 
 ## Commands
-- Run the commands allowed in `.claude/settings.json` yourself (`npx tsc --noEmit`, `npm run build`, `npm test`). Never say a task is done without having run them.
+- Run the commands allowed in `.claude/settings.json` yourself (`npm run typecheck`, `npm run build`, `npm test`). Never say a task is done without having run them.
 - No git commands: Stéphanie handles git herself.
 - No deployment (`fly`, `flyctl`).
 - No new dependency without Stéphanie's approval.
@@ -20,7 +20,7 @@
 - Do not translate existing comments outside a task dedicated to it.
 
 ## Definition of done
-1. `npx tsc --noEmit` passes with no errors.
+1. `npm run typecheck` passes with no errors.
 2. `npm test` is green.
 3. Changes are limited to the task.
 4. Final summary: files changed, commands run and their results.
