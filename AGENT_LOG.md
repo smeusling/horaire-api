@@ -22,3 +22,10 @@ Where the AI coding agent (Claude Code) went wrong or right on this project, how
 **Fix:** explicit ask rules for `curl`, `wget` and `npx` (ask rules prompt even in auto mode). `npx tsc --noEmit` replaced by an allowed `npm run typecheck` script, because an ask rule on `npx` would otherwise override it. Verified: `curl` and `npx --version` both prompted me and I refused them.
 **Also noted:** when the agent tried to edit its own allow list, auto mode blocked it. The agent did not work around it; after I switched to manual mode, the agent made the change again and I approved it myself.
 **What changed:** never trust an agent's claim about its own guardrails without testing it.
+
+## 2026-12-04: Agent built a complex solution on an unverified requirement
+**Context:** writing unit tests for `parseLinkTextDate`, which reads the publication date in the UNIL link text.
+**What happened:** my prompt said dates were sometimes inverted (month.day). That was wrong: the inversion I remembered had happened in the file names, not in the link text. The agent did not question it and designed a whole system of date "windows" per file type to guess the right reading, with 20 test cases. I approved the plan.
+**How I caught it:** during review with a second assistant (a separate Claude chat that had not written the code), I realised I could not explain the window rules in my own words. My project notes confirmed the inversion had only happened in file names.
+**Fix:** removed the inversion and the windows. Rule: always day.month; an impossible or missing date returns null, so the API falls back to the server date (Last-Modified) instead of guessing. The 16 remaining cases found a real bug (31.02 and 29.02.2025 were returned as valid dates), fixed in a separate commit and proven by restoring the old logic (5 failures).
+**What changed:** before approving a plan, I check that I can explain every rule and that each one comes from something I have actually seen. Ambiguous input is not guessed: it fails visibly and uses the fallback.
