@@ -13,15 +13,22 @@ export function formatDateOnly(date: Date): string {
 }
 
 export function parseLinkTextDate(linkText: string): string | null {
-  const match = linkText.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
+  const match = linkText.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/);
   if (!match) {
     return null;
   }
   const [, day, month, year] = match;
   const dayNum = Number(day);
   const monthNum = Number(month);
-  if (monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) {
+  const yearNum = Number(year);
+  const date = new Date(Date.UTC(yearNum, monthNum - 1, dayNum));
+  // Date.UTC rolls invalid dates over (Feb 31 -> Mar 3), so a mismatch means the date does not exist.
+  if (
+    date.getUTCFullYear() !== yearNum ||
+    date.getUTCMonth() !== monthNum - 1 ||
+    date.getUTCDate() !== dayNum
+  ) {
     return null;
   }
-  return `${year}-${month}-${day}`;
+  return formatDateOnly(date);
 }
